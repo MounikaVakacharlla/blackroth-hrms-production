@@ -1,0 +1,49 @@
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: postgres-backup
+  namespace: blackroth
+
+spec:
+  schedule: "0 2 * * *"
+
+  jobTemplate:
+    spec:
+      template:
+        spec:
+          restartPolicy: OnFailure
+
+          containers:
+          - name: backup
+
+            image: postgres:16
+
+            env:
+            - name: PGPASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: hrms-secret
+                  key: DB_PASSWORD
+
+            command:
+            - /bin/sh
+            - -c
+            - |
+              mkdir -p /backup
+
+              pg_dump \
+              -h postgres \
+              -U postgres \
+              hrmsdb \
+              > /backup/hrms-$(date +%F-%H-%M).sql
+
+              echo "Backup Completed"
+
+            volumeMounts:
+            - name: backup-storage
+              mountPath: /backup
+
+          volumes:
+          - name: backup-storage
+            persistentVolumeClaim:
+              claimName: backup-pvc
